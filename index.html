@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>アイビー・リー・メソッド タスク管理</title>
+    <style>
+        :root {
+            --primary-color: #3498db;
+            --bg-color: #f5f6fa;
+            --card-color: #ffffff;
+            --text-color: #2c3e50;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: var(--card-color);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        h1 {
+            font-size: 24px;
+            text-align: center;
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            text-align: center;
+            font-size: 14px;
+            color: #7f8c8d;
+            margin-bottom: 30px;
+        }
+
+        /* 現在のタスク表示（フォーカスエリア） */
+        .focus-section {
+            background-color: #ebf5fb;
+            border-left: 5px solid var(--primary-color);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+
+        .focus-label {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+
+        .focus-task {
+            font-size: 20px;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        /* 入力フォーム */
+        .input-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input[type="text"] {
+            flex-grow: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+
+        /* タスクリスト */
+        .task-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .task-item {
+            display: flex;
+            align-items: center;
+            padding: 15px;
+            background: #f9f9f9;
+            border: 1px solid #eee;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            gap: 10px;
+        }
+
+        .task-number {
+            font-weight: bold;
+            color: var(--primary-color);
+            min-width: 25px;
+        }
+
+        .task-text {
+            flex-grow: 1;
+            word-break: break-all;
+        }
+
+        .task-text.completed {
+            text-decoration: line-through;
+            color: #bdc3c7;
+        }
+
+        /* 操作用ボタン群 */
+        .action-buttons {
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn-small {
+            padding: 6px 10px;
+            font-size: 12px;
+            border-radius: 4px;
+        }
+
+        .btn-complete { background-color: #2ecc71; }
+        .btn-complete:hover { background-color: #27ae60; }
+        
+        .btn-delete { background-color: #e74c3c; }
+        .btn-delete:hover { background-color: #c0392b; }
+
+        .btn-move { background-color: #95a5a6; }
+        .btn-move:hover { background-color: #7f8c8d; }
+
+        .counter {
+            text-align: right;
+            font-size: 14px;
+            color: #7f8c8d;
+            margin-bottom: 10px;
+        }
+
+        .footer-actions {
+            margin-top: 30px;
+            display: flex;
+            justify-content: space-between;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>アイビー・リー・メソッド</h1>
+    <div class="subtitle">1日のタスクは6つまで。優先順位の高い順に取り組みましょう。</div>
+
+    <!-- フォーカスエリア -->
+    <div class="focus-section" id="focusSection">
+        <div class="focus-label">現在の優先タスク (Focus)</div>
+        <div class="focus-task" id="focusTask">タスクを登録してください</div>
+    </div>
+
+    <!-- カウンターと入力欄 -->
+    <div class="counter" id="taskCounter">登録済みのタスク: 0 / 6</div>
+    <form class="input-form" id="taskForm">
+        <input type="text" id="taskInput" placeholder="タスクを入力してください" required maxlength="100">
+        <button type="submit" id="addBtn">追加</button>
+    </form>
+
+    <!-- タスクリスト -->
+    <ul class="task-list" id="taskList"></ul>
+
+    <!-- 一括操作 -->
+    <div class="footer-actions">
+        <button class="btn-delete btn-small" id="clearBtn">すべて削除</button>
+        <button class="btn-move btn-small" id="carryOverBtn">未完了を翌日に持ち越し (完了分をクリア)</button>
+    </div>
+</div>
+
+<script>
+    let tasks = [];
+
+    // ローカルストレージからロード
+    function loadTasks() {
+        const stored = localStorage.getItem('ivy_lee_tasks');
+        if (stored) {
+            tasks = JSON.parse(stored);
+        }
+        render();
+    }
+
+    // ローカルストレージへ保存
+    function saveTasks() {
+        localStorage.setItem('ivy_lee_tasks', JSON.stringify(tasks));
+    }
+
+    // タスク追加
+    document.getElementById('taskForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const input = document.getElementById('taskInput');
+        const text = input.value.trim();
+
+        if (tasks.length >= 6) {
+            alert('タスクは最大6個までしか登録できません。');
+            return;
+        }
+
+        if (text) {
+            tasks.push({
+                id: Date.now(),
+                text: text,
+                completed: false
+            });
+            input.value = '';
+            saveTasks();
+            render();
+        }
+    });
+
+    // 順序入れ替え (上へ)
+    function moveUp(index) {
+        if (index > 0) {
+            const temp = tasks[index];
+            tasks[index] = tasks[index - 1];
+            tasks[index - 1] = temp;
+            saveTasks();
+            render();
+        }
+    }
+
+    // 順序入れ替え (下へ)
+    function moveDown(index) {
+        if (index < tasks.length - 1) {
+            const temp = tasks[index];
+            tasks[index] = tasks[index + 1];
+            tasks[index + 1] = temp;
+            saveTasks();
+            render();
+        }
+    }
+
+    // 完了ステータスの変更
+    function toggleComplete(index) {
+        tasks[index].completed = !tasks[index].completed;
+        saveTasks();
+        render();
+    }
+
+    // タスク削除
+    function deleteTask(index) {
+        tasks.splice(index, 1);
+        saveTasks();
+        render();
+    }
+
+    // すべて削除
+    document.getElementById('clearBtn').addEventListener('click', function() {
+        if (confirm('すべてのタスクをクリアしますか？')) {
+            tasks = [];
+            saveTasks();
+            render();
+        }
+    });
+
+    // 持ち越し (完了分のみクリアして未完了を残す)
+    document.getElementById('carryOverBtn').addEventListener('click', function() {
+        tasks = tasks.filter(task => !task.completed);
+        saveTasks();
+        render();
+    });
+
+    // 描画処理
+    function render() {
+        const listEl = document.getElementById('taskList');
+        const focusTaskEl = document.getElementById('focusTask');
+        const counterEl = document.getElementById('taskCounter');
+        const addBtn = document.getElementById('addBtn');
+        const taskInput = document.getElementById('taskInput');
+
+        listEl.innerHTML = '';
+        counterEl.textContent = `登録済みのタスク: ${tasks.length} / 6`;
+
+        // 6個登録されている場合は追加入力を無効化
+        if (tasks.length >= 6) {
+            taskInput.disabled = true;
+            addBtn.disabled = true;
+            taskInput.placeholder = '制限の6個に達しています';
+        } else {
+            taskInput.disabled = false;
+            addBtn.disabled = false;
+            taskInput.placeholder = 'タスクを入力してください';
+        }
+
+        // リスト構築
+        tasks.forEach((task, index) => {
+            const li = document.createElement('li');
+            li.className = 'task-item';
+
+            const numSpan = document.createElement('span');
+            numSpan.className = 'task-number';
+            numSpan.textContent = index + 1;
+
+            const textSpan = document.createElement('span');
+            textSpan.className = `task-text ${task.completed ? 'completed' : ''}`;
+            textSpan.textContent = task.text;
+
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'action-buttons';
+
+            // 完了ボタン
+            const compBtn = document.createElement('button');
+            compBtn.className = 'btn-small btn-complete';
+            compBtn.textContent = task.completed ? '未完了' : '完了';
+            compBtn.onclick = () => toggleComplete(index);
+
+            // 上移動ボタン
+            const upBtn = document.createElement('button');
+            upBtn.className = 'btn-small btn-move';
+            upBtn.textContent = '↑';
+            upBtn.disabled = index === 0;
+            upBtn.onclick = () => moveUp(index);
+
+            // 下移動ボタン
+            const downBtn = document.createElement('button');
+            downBtn.className = 'btn-small btn-move';
+            downBtn.textContent = '↓';
+            downBtn.disabled = index === tasks.length - 1;
+            downBtn.onclick = () => moveDown(index);
+
+            // 削除ボタン
+            const delBtn = document.createElement('button');
+            delBtn.className = 'btn-small btn-delete';
+            delBtn.textContent = '削除';
+            delBtn.onclick = () => deleteTask(index);
+
+            actionsDiv.appendChild(compBtn);
+            actionsDiv.appendChild(upBtn);
+            actionsDiv.appendChild(downBtn);
+            actionsDiv.appendChild(delBtn);
+
+            li.appendChild(numSpan);
+            li.appendChild(textSpan);
+            li.appendChild(actionsDiv);
+            listEl.appendChild(li);
+        });
+
+        // 最初の未完了タスクをフォーカス表示
+        const nextActiveTask = tasks.find(task => !task.completed);
+        if (nextActiveTask) {
+            focusTaskEl.textContent = nextActiveTask.text;
+        } else if (tasks.length > 0 && tasks.every(task => task.completed)) {
+            focusTaskEl.textContent = '🎉 本日のすべてのタスクが完了しました！';
+        } else {
+            focusTaskEl.textContent = 'タスクを登録してください';
+        }
+    }
+
+    // 初期化ロード
+    loadTasks();
+</script>
+
+</body>
+</html>
